@@ -1,0 +1,75 @@
+{% extends 'expenses/base.html' %}
+{% block content %}
+<h2>Dashboard</h2>
+
+<div class="filters">
+  <a class="{% if filter == 'today' %}active{% endif %}" href="?filter=today">Today</a>
+  <a class="{% if filter == 'yesterday' %}active{% endif %}" href="?filter=yesterday">Yesterday</a>
+  <a class="{% if filter == 'week' %}active{% endif %}" href="?filter=week">This Week</a>
+  <a class="{% if filter == 'month' %}active{% endif %}" href="?filter=month">This Month</a>
+  <a class="{% if filter == 'year' %}active{% endif %}" href="?filter=year">This Year</a>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <h3>Total Spent</h3>
+    <div class="big">₱{{ total|floatformat:2 }}</div>
+  </div>
+  <div class="card">
+    <h3>Quick Actions</h3>
+    <p><a href="{% url 'expense_add' %}">+ Add Expense</a></p>
+    <p><a href="{% url 'export_csv' %}">Export CSV</a> | <a href="{% url 'export_pdf' %}">Export PDF</a></p>
+    <p><a href="{% url 'import_csv' %}">Import CSV</a></p>
+  </div>
+</div>
+
+<h3>Spend by Category</h3>
+<canvas id="categoryChart"></canvas>
+<script>
+const ctx = document.getElementById('categoryChart').getContext('2d');
+new Chart(ctx, {
+    type: 'bar',
+    data: {
+        labels: {{ chart_labels|safe }},
+        datasets: [{
+            label: 'Amount',
+            data: {{ chart_values|safe }}
+        }]
+    }
+});
+</script>
+
+<h3>Budgets (Monthly)</h3>
+<table>
+  <thead><tr><th>Category</th><th>Limit</th><th>Spent</th><th>Remaining</th></tr></thead>
+  <tbody>
+  {% for b in budget_progress %}
+    <tr class="{% if b.remaining < 0 %}danger{% endif %}">
+      <td>{{ b.category }}</td>
+      <td>₱{{ b.limit|floatformat:2 }}</td>
+      <td>₱{{ b.spent|floatformat:2 }}</td>
+      <td>₱{{ b.remaining|floatformat:2 }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="4">No budgets yet. <a href="{% url 'budget_list' %}">Create one</a>.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h3>Recent Expenses</h3>
+<table>
+  <thead><tr><th>Date</th><th>Category</th><th>Amount</th><th>Notes</th></tr></thead>
+  <tbody>
+    {% for e in expenses %}
+      <tr>
+        <td>{{ e.date }}</td>
+        <td>{{ e.category.name }}</td>
+        <td>₱{{ e.amount }}</td>
+        <td>{{ e.notes }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4">No expenses yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

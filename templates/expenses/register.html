@@ -1,0 +1,25 @@
+{% extends 'expenses/base.html' %}
+{% block content %}
+<h2>Create your account</h2>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-row">
+    <label>Username</label>
+    {{ form.username }}
+  </div>
+  <div class="form-row">
+    <label>Email</label>
+    {{ form.email }}
+  </div>
+  <div class="form-row">
+    <label>Password</label>
+    {{ form.password1 }}
+  </div>
+  <div class="form-row">
+    <label>Confirm Password</label>
+    {{ form.password2 }}
+  </div>
+  <button type="submit">Register</button>
+</form>
+<p>Already have an account? <a href="{% url 'login' %}">Login</a></p>
+{% endblock %}

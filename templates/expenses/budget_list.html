@@ -1,0 +1,31 @@
+{% extends 'expenses/base.html' %}
+{% block content %}
+<h2>Budgets</h2>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-row">
+    <label>Category</label>
+    {{ form.category }}
+  </div>
+  <div class="form-row">
+    <label>Amount</label>
+    {{ form.amount }}
+  </div>
+  <div class="form-row">
+    <label>Period</label>
+    {{ form.period }}
+  </div>
+  <button type="submit">Save Budget</button>
+</form>
+
+<table>
+  <thead><tr><th>Category</th><th>Amount</th><th>Period</th></tr></thead>
+  <tbody>
+    {% for b in budgets %}
+      <tr><td>{{ b.category.name }}</td><td>₱{{ b.amount }}</td><td>{{ b.get_period_display }}</td></tr>
+    {% empty %}
+      <tr><td colspan="3">No budgets yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

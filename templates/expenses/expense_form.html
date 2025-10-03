@@ -1,0 +1,24 @@
+{% extends 'expenses/base.html' %}
+{% block content %}
+<h2>{{ title }}</h2>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-row">
+    <label>Category</label>
+    {{ form.category }}
+  </div>
+  <div class="form-row">
+    <label>Amount</label>
+    {{ form.amount }}
+  </div>
+  <div class="form-row">
+    <label>Date</label>
+    {{ form.date }}
+  </div>
+  <div class="form-row">
+    <label>Notes</label>
+    {{ form.notes }}
+  </div>
+  <button type="submit">Save</button>
+</form>
+{% endblock %}

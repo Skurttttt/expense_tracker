@@ -1,0 +1,22 @@
+{% extends 'expenses/base.html' %}
+{% block content %}
+<h2>Categories</h2>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-row">
+    <label>Name</label>
+    {{ form.name }}
+    <button type="submit">Add</button>
+  </div>
+</form>
+<table>
+  <thead><tr><th>Name</th></tr></thead>
+  <tbody>
+    {% for c in categories %}
+      <tr><td>{{ c.name }}</td></tr>
+    {% empty %}
+      <tr><td>No categories yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

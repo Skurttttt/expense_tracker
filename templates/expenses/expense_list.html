@@ -1,0 +1,24 @@
+{% extends 'expenses/base.html' %}
+{% block content %}
+<h2>Expenses</h2>
+<p><a href="{% url 'expense_add' %}">+ Add Expense</a> | <a href="{% url 'export_csv' %}">Export CSV</a> | <a href="{% url 'import_csv' %}">Import CSV</a></p>
+<table>
+  <thead><tr><th>Date</th><th>Category</th><th>Amount</th><th>Notes</th><th></th></tr></thead>
+  <tbody>
+    {% for e in expenses %}
+      <tr>
+        <td>{{ e.date }}</td>
+        <td>{{ e.category.name }}</td>
+        <td>₱{{ e.amount }}</td>
+        <td>{{ e.notes }}</td>
+        <td>
+          <a href="{% url 'expense_edit' e.pk %}">Edit</a> |
+          <a href="{% url 'expense_delete' e.pk %}">Delete</a>
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5">No expenses yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
