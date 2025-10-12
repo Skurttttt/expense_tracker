@@ -1,15 +1,18 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import login
+from django.contrib import messages
 from django.http import HttpResponse
 from django.db.models import Sum, Count
 from django.utils import timezone
+from django import forms
 import datetime, csv, io
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
 from .models import Expense, Category, Budget
 from .forms import RegisterForm, ExpenseForm, CategoryForm, BudgetForm
+
 
 def register(request):
     if request.user.is_authenticated:
@@ -27,6 +30,7 @@ def register(request):
     else:
         form = RegisterForm()
     return render(request, 'expenses/register.html', {'form': form})
+
 
 @login_required
 def dashboard(request):
@@ -55,11 +59,13 @@ def dashboard(request):
     chart_labels = [x['category__name'] or 'Uncategorized' for x in per_cat]
     chart_values = [float(x['total'] or 0) for x in per_cat]
 
-    # Budgets (monthly)
+    # Budgets (monthly) + simple progress
     monthly_budgets = Budget.objects.filter(user=user, period='monthly').select_related('category')
-    spent_by_cat = dict(Expense.objects.filter(user=user, date__gte=start_month, date__lte=today)
-                        .values_list('category__id')
-                        .annotate(total=Sum('amount')))
+    spent_by_cat = dict(
+        Expense.objects.filter(user=user, date__gte=start_month, date__lte=today)
+        .values_list('category__id')
+        .annotate(total=Sum('amount'))
+    )
     budget_progress = []
     for b in monthly_budgets:
         spent = float(spent_by_cat.get(b.category_id, 0) or 0)
@@ -81,10 +87,12 @@ def dashboard(request):
     }
     return render(request, 'expenses/dashboard.html', ctx)
 
+
 @login_required
 def expense_list(request):
     qs = Expense.objects.filter(user=request.user)
     return render(request, 'expenses/expense_list.html', {'expenses': qs})
+
 
 @login_required
 def expense_create(request):
@@ -92,12 +100,19 @@ def expense_create(request):
         form = ExpenseForm(request.POST)
         form.instance.user = request.user
         if form.is_valid():
+            # Require a budget for this category first
+            cat = form.cleaned_data.get('category')
+            if cat and not Budget.objects.filter(user=request.user, category=cat).exists():
+                messages.warning(request, "Please set a budget for this category before adding an expense.")
+                return redirect('budget_list')
             form.save()
+            messages.success(request, "Expense saved.")
             return redirect('expense_list')
     else:
         form = ExpenseForm()
         form.fields['category'].queryset = Category.objects.filter(user=request.user)
     return render(request, 'expenses/expense_form.html', {'form': form, 'title': 'Add Expense'})
+
 
 @login_required
 def expense_update(request, pk):
@@ -106,20 +121,29 @@ def expense_update(request, pk):
         form = ExpenseForm(request.POST, instance=obj)
         form.fields['category'].queryset = Category.objects.filter(user=request.user)
         if form.is_valid():
+            # Enforce on edit too
+            cat = form.cleaned_data.get('category')
+            if cat and not Budget.objects.filter(user=request.user, category=cat).exists():
+                messages.warning(request, "Please set a budget for this category before saving this expense.")
+                return redirect('budget_list')
             form.save()
+            messages.success(request, "Expense updated.")
             return redirect('expense_list')
     else:
         form = ExpenseForm(instance=obj)
         form.fields['category'].queryset = Category.objects.filter(user=request.user)
     return render(request, 'expenses/expense_form.html', {'form': form, 'title': 'Edit Expense'})
 
+
 @login_required
 def expense_delete(request, pk):
     obj = get_object_or_404(Expense, pk=pk, user=request.user)
     if request.method == 'POST':
         obj.delete()
+        messages.success(request, "Expense deleted.")
         return redirect('expense_list')
     return render(request, 'expenses/expense_confirm_delete.html', {'expense': obj})
+
 
 @login_required
 def category_list(request):
@@ -130,14 +154,22 @@ def category_list(request):
             c = form.save(commit=False)
             c.user = request.user
             c.save()
+            messages.success(request, "Category added.")
             return redirect('category_list')
     else:
         form = CategoryForm()
     return render(request, 'expenses/category_list.html', {'categories': qs, 'form': form})
 
+
 @login_required
 def category_add(request):
     return redirect('category_list')
+
+
+# ---------- Budgets (accumulating) ----------
+class BudgetIncrementForm(forms.Form):
+    amount = forms.DecimalField(min_value=0, decimal_places=2, max_digits=12, label="Add amount")
+
 
 @login_required
 def budget_list(request):
@@ -146,18 +178,48 @@ def budget_list(request):
         form = BudgetForm(request.POST)
         form.fields['category'].queryset = Category.objects.filter(user=request.user)
         if form.is_valid():
-            b = form.save(commit=False)
-            b.user = request.user
-            b.save()
+            data = form.cleaned_data
+            # If same (user, category, period) exists -> INCREMENT amount; else create it
+            b, created = Budget.objects.get_or_create(
+                user=request.user,
+                category=data['category'],
+                period=data['period'],
+                defaults={'amount': data['amount']},
+            )
+            if created:
+                messages.success(request, "Budget created.")
+            else:
+                b.amount = (b.amount or 0) + data['amount']
+                b.save(update_fields=['amount'])
+                messages.success(request, "Budget updated (increased).")
             return redirect('budget_list')
     else:
         form = BudgetForm()
         form.fields['category'].queryset = Category.objects.filter(user=request.user)
     return render(request, 'expenses/budget_list.html', {'budgets': qs, 'form': form})
 
+
+@login_required
+def budget_update(request, pk):
+    """Update (increase) a specific budget via a small form."""
+    budget = get_object_or_404(Budget, pk=pk, user=request.user)
+    if request.method == 'POST':
+        form = BudgetIncrementForm(request.POST)
+        if form.is_valid():
+            add_amt = form.cleaned_data['amount']
+            budget.amount = (budget.amount or 0) + add_amt
+            budget.save(update_fields=['amount'])
+            messages.success(request, f"Budget for '{budget.category.name}' increased by {add_amt}.")
+            return redirect('budget_list')
+    else:
+        form = BudgetIncrementForm()
+    return render(request, 'expenses/budget_increment.html', {'budget': budget, 'form': form})
+
+
 @login_required
 def budget_add(request):
     return redirect('budget_list')
+
 
 @login_required
 def export_csv(request):
@@ -168,6 +230,7 @@ def export_csv(request):
     for e in Expense.objects.filter(user=request.user).select_related('category'):
         writer.writerow([e.date, e.category.name if e.category else '', e.amount, e.notes])
     return response
+
 
 @login_required
 def import_csv(request):
@@ -192,8 +255,10 @@ def import_csv(request):
                 date=row.get('date') or timezone.localdate(),
                 notes=row.get('notes') or ''
             )
+        messages.success(request, "CSV imported.")
         return redirect('expense_list')
     return render(request, 'expenses/import_csv.html')
+
 
 @login_required
 def export_pdf(request):
